@@ -1,4 +1,5 @@
 {
+  deps: { obj: "branch:main" },
   modules: ["encoding"],
   name: "encoding",
   description: "Codec port — Encoder/Decoder/Encoding traits and the encoding registry contract.",

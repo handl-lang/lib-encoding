@@ -14,17 +14,22 @@
 --- ## Capability declarations (ADR-0077 Phase 4)
 --- encoding.encode -- encode a value into a string form using a named codec.
 --- encoding.decode -- decode a value into a value using a named codec.
-cap "encoding.encode"
-cap "encoding.decode"
-op "encoding.encode" : (Value * Value) ~> String
-  guarantee: True
-op "encoding.decode" : (Value * Value) ~> Value
-  guarantee: True
-handle "encoding.encode" with encode
-handle "encoding.decode" with decode
 
 --- Codec dispatch: the codec object is a record carrying `encode`/`decode`
 --- arrows — produced by `hex.codec`/`base64.codec`/… — so `encoding.*` is a
---- pure `.hnl` field-call; no Rust registry needed.
-export encode := (v, codec_obj) ~> (codec_obj.encode)(v)
-export decode := (v, codec_obj) ~> (codec_obj.decode)(v)
+--- pure `.hnl` field-call; no Rust registry needed. Field access goes
+--- through `obj.entries` + `lookup` because the canonical checker cannot
+--- type dynamic record-field access on an open record.
+from "obj" import * as obj
+
+lookup := (entries, k) ~> while { xs: entries, found: false, val: null } {
+  [xs, found, val] ~> match xs {
+    []: { out: if found { val } else { error.raise("encoding: codec missing field") } },
+    [e, ...t]: { state: { xs: t,
+                          found: if e[0] == k { true } else { found },
+                          val: if e[0] == k { e[1] } else { val } } }
+  }
+}
+
+export encode: (Value * Value) ~> String := (v, codec_obj) ~> (lookup(obj.entries(codec_obj), "encode"))(v)
+export decode: (Value * Value) ~> Value := (v, codec_obj) ~> (lookup(obj.entries(codec_obj), "decode"))(v)
